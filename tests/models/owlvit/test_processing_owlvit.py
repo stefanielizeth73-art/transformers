@@ -33,6 +33,18 @@ if is_vision_available():
 class OwlViTProcessorTest(ProcessorTesterMixin, unittest.TestCase):
     processor_class = OwlViTProcessor
 
+    def test_missing_text_query_is_masked(self):
+        processor = self.get_processor()
+        queries = [["low"], ["lower", "lowest lower"]]
+        inputs = processor(text=queries, padding=True, return_tensors="np")
+        single = processor(text=queries[0], padding=True, return_tensors="np")
+
+        self.assertEqual(
+            inputs.input_ids[0][inputs.attention_mask[0].astype(bool)].tolist(), single.input_ids[0].tolist()
+        )
+        self.assertFalse(inputs.input_ids[1].any())
+        self.assertFalse(inputs.attention_mask[1].any())
+
     @classmethod
     def _setup_image_processor(cls):
         image_processor_class = cls._get_component_class_from_processor("image_processor")

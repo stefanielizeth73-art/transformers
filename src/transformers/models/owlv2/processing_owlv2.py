@@ -17,8 +17,6 @@ Image/Text processor class for OWLv2
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from ...image_processing_utils import BatchFeature
 from ...image_utils import ImageInput
 from ...processing_utils import (
@@ -28,7 +26,7 @@ from ...processing_utils import (
     Unpack,
 )
 from ...tokenization_utils_base import PreTokenizedInput, TextInput
-from ...utils import TensorType, auto_docstring, is_torch_available, logging
+from ...utils import TensorType, auto_docstring, logging
 from ...utils.deprecation import deprecate_attr
 
 
@@ -69,6 +67,7 @@ class Owlv2Processor(ProcessorMixin):
         super().__init__(image_processor, tokenizer)
 
     @auto_docstring
+    # Copied from transformers.models.owlvit.processing_owlvit.OwlViTProcessor.__call__ with OwlViT->Owlv2
     def __call__(
         self,
         images: ImageInput | None = None,
@@ -114,38 +113,28 @@ class Owlv2Processor(ProcessorMixin):
 
         data = {}
         if text is not None:
-            if isinstance(text, str) or (isinstance(text, list) and not isinstance(text[0], list)):
-                encodings = [self.tokenizer(text, **output_kwargs["text_kwargs"])]
-
-            elif isinstance(text, list) and isinstance(text[0], list):
-                encodings = []
-
-                # Maximum number of queries across batch
-                max_num_queries = max(len(text_single) for text_single in text)
-
-                # Pad all batch samples to max number of text queries
-                for text_single in text:
-                    if len(text_single) != max_num_queries:
-                        text_single = text_single + [" "] * (max_num_queries - len(text_single))
-
-                    encoding = self.tokenizer(text_single, **output_kwargs["text_kwargs"])
-                    encodings.append(encoding)
-            else:
+            query_padding = []
+            if isinstance(text, list) and isinstance(text[0], list):
+                # The model expects a rectangular grid of (image, query) pairs.
+                max_queries = max(len(queries) for queries in text)
+                flat_queries = []
+                for queries in text:
+                    missing = max_queries - len(queries)
+                    flat_queries.extend(queries + [""] * missing)
+                    query_padding.extend([False] * len(queries) + [True] * missing)
+                text = flat_queries
+            elif not isinstance(text, (str, list)):
                 raise TypeError("Input text should be a string, a list of strings or a nested list of strings")
 
-            if return_tensors == "np":
-                input_ids = np.concatenate([encoding["input_ids"] for encoding in encodings], axis=0)
-                attention_mask = np.concatenate([encoding["attention_mask"] for encoding in encodings], axis=0)
-            elif return_tensors == "pt" and is_torch_available():
-                import torch
-
-                input_ids = torch.cat([encoding["input_ids"] for encoding in encodings], dim=0)
-                attention_mask = torch.cat([encoding["attention_mask"] for encoding in encodings], dim=0)
-            else:
+            if return_tensors not in ("np", "pt"):
                 raise ValueError("Target return tensor type could not be returned")
-
-            data["input_ids"] = input_ids
-            data["attention_mask"] = attention_mask
+            encoding = self.tokenizer(text, **output_kwargs["text_kwargs"])
+            if any(query_padding):
+                # The detection head recognizes missing queries by their zero first token.
+                encoding["input_ids"][query_padding] = 0
+                encoding["attention_mask"][query_padding] = 0
+            data["input_ids"] = encoding["input_ids"]
+            data["attention_mask"] = encoding["attention_mask"]
 
         if query_images is not None:
             query_pixel_values = self.image_processor(query_images, **output_kwargs["images_kwargs"]).pixel_values
