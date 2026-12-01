@@ -215,6 +215,14 @@ class Florence2ProcessorTest(ProcessorTesterMixin, unittest.TestCase):
         EXPECTED_PARSED_BLACKLISTED = []
         self.assertEqual(parsed_blacklisted, EXPECTED_PARSED_BLACKLISTED)
 
+    def test_ocr_sequence_preserves_multibyte_text(self):
+        processor = self.get_processor()
+        # The tiny byte-level vocabulary can represent a right quotation mark with two tokens.
+        region = [f"<loc_{n}>" for n in (100, 100, 200, 100, 200, 200, 100, 200)]
+        sequence = processor.tokenizer.convert_tokens_to_ids(["âĢ", "Ļ", *region])
+        result = processor.post_process_generation(sequence=sequence, task="<OCR_WITH_REGION>", image_size=(320, 180))
+        self.assertEqual(result["<OCR_WITH_REGION>"]["labels"], ["’"])
+
     def test_post_process_generation(self):
         processor = self.processor_class.from_pretrained(self.tmpdirname)
 

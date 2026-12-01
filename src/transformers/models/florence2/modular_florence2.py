@@ -741,7 +741,7 @@ class Florence2PostProcessor:
             if isinstance(sequence, torch.Tensor):
                 sequence = sequence.tolist()
             sequence = sequence[1:] if sequence[0] == self.tokenizer.bos_token_id else sequence  # Skip BOS if present
-            text, _ = self.decode_with_spans(sequence)
+            text = self.tokenizer.decode(sequence, skip_special_tokens=False)
 
         parsed_dict = {"text": text}
 
