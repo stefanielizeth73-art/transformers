@@ -95,6 +95,14 @@ class Sam2ProcessorTest(ProcessorTesterMixin, unittest.TestCase):
             self.assertEqual(label.shape, (256, 256))
 
     @require_torch
+    def test_default_labels_on_padded_point_prompts(self):
+        processor = self.get_processor()
+        prompts = {"original_sizes": [[40, 64], [80, 52]], "input_points": [[[[20, 14]]], [[[11, 23], [25, 30]]]]}
+        implicit = processor(**prompts, return_tensors="pt")
+        explicit = processor(**prompts, input_labels=[[[1]], [[1, 1]]], return_tensors="pt")
+        torch.testing.assert_close(implicit.input_labels, explicit.input_labels)
+
+    @require_torch
     def test_post_process_masks(self):
         processor = self.get_processor()
         dummy_masks = [torch.ones((1, 3, 5, 5))]

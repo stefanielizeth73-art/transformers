@@ -157,6 +157,11 @@ class Sam2Processor(ProcessorMixin):
             if processed_points is not None:
                 padded_points = self._pad_nested_list(processed_points, points_max_dims + [2])
                 final_points = torch.tensor(padded_points, dtype=torch.float32)
+                if processed_labels is None:
+                    padded = (final_points == self.point_pad_value).all(dim=-1)
+                    if padded.any():
+                        labels = torch.ones_like(padded, dtype=torch.int64).masked_fill(padded, -10)
+                        encoding_image_processor["input_labels"] = labels
                 self._normalize_tensor_coordinates(final_points, original_sizes, preserve_padding=True)
                 encoding_image_processor.update({"input_points": final_points})
 
